@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>باركور الأبطال — مود الليزر</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #05020d; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;
+    }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; touch-action: none; }
+    #hud {
+      position: fixed; top: 10px; left: 12px; right: 12px; z-index: 20;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
+    }
+    .stats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      background: rgba(15, 6, 32, 0.92); border: 1px solid rgba(34, 211, 238, 0.5);
+      border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700;
+    }
+    #menuBtn {
+      pointer-events: auto; cursor: pointer; touch-action: manipulation;
+      background: #14072b; color: #67e8f9; border: 1px solid #22d3ee;
+      border-radius: 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 800;
+    }
+    #overlay {
+      position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+      padding: 14px; background: rgba(5, 2, 13, 0.88); touch-action: manipulation;
+    }
+    #overlay.hidden { display: none !important; pointer-events: none !important; }
+    .card {
+      width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+      background: #100622; border: 1px solid rgba(232, 121, 249, 0.55);
+      border-radius: 16px; padding: 16px 18px; text-align: center;
+    }
+    h1 { font-size: 24px; color: #22d3ee; margin-bottom: 4px; }
+    .sub { font-size: 13px; color: #e9d5ff; margin-bottom: 12px; }
+    .tabs { display: flex; gap: 6px; justify-content: center; margin-bottom: 12px; }
+    .tab {
+      cursor: pointer; touch-action: manipulation; background: #1f0d3d; color: #f3e8ff;
+      border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 700;
+    }
+    .tab.active { background: #d946ef; color: #fff; border-color: transparent; }
+    .panel { display: none; margin-bottom: 12px; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .item-btn {
+      width: 100%; cursor: pointer; touch-action: manipulation; background: #070312; color: #f8fafc;
+      border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 12px; padding: 10px 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: right;
+    }
+    .item-btn.selected { border-color: #22d3ee; box-shadow: 0 0 0 1px #22d3ee inset; }
+    .item-btn.locked { opacity: 0.65; }
+    .item-title { font-size: 13px; font-weight: 800; }
+    .item-meta { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+    .swatch { width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0; }
+    .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      cursor: pointer; touch-action: manipulation;
+      background: linear-gradient(135deg, #06b6d4, #e879f9); color: #fff;
+      border: none; border-radius: 12px; padding: 12px 24px; font-size: 15px; font-weight: 800;
+    }
+    .btn.secondary { background: #1f0d3d; border: 1px solid rgba(255, 255, 255, 0.24); font-size: 13px; font-weight: 700; }
+    #dbg { margin-top: 10px; font-size: 11.5px; color: #67e8f9; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="stats">
+      <div class="pill">النقاط: <span id="score">0</span></div>
+      <div class="pill">العملات: <span id="coins">0</span></div>
+      <div class="pill">اللفل: <span id="lvlHud">1</span></div>
+      <div class="pill">المرحلة: <span id="stageHud">1</span>/23</div>
+      <div class="pill">الحالة: <span id="stateHud">قائمة</span></div>
+    </div>
+    <button id="menuBtn" type="button">القائمة</button>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="overlay">
+    <div class="card">
+      <h1 id="title">باركور الأبطال — ليزر</h1>
+      <p class="sub" id="desc">انط من مبنى لمبنى، خلّص 23 مرحلة لتنتقل للّفل التالي — لمسة للقفز وأخرى للقفز المزدوج.</p>
+      <div class="tabs">
+        <button id="tabLevels" class="tab active" type="button">اللفلات</button>
+        <button id="tabSkins" class="tab" type="button">السكنات</button>
+      </div>
+      <div class="panel active" id="panel-levels"><div class="grid" id="levelsGrid"></div></div>
+      <div class="panel" id="panel-skins"><div class="grid" id="skinsGrid"></div></div>
+      <div class="actions">
+        <button id="playBtn" class="btn" type="button">ابدأ الجري</button>
+        <button id="muteBtn" class="btn secondary" type="button">الصوت: تشغيل</button>
+      </div>
+      <div id="dbg">جاهز للضغط</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STAGES_PER_LEVEL = 23;
+      const STORAGE_KEY = "laser_parkour_save_v1";
+      const LEVELS = [
+        { id: 1, name: "أبراج السيان", top: "#05020d", bot: "#1b0b38", line: "#22d3ee", laser: "#e879f9", speed: 6.1, spawnMin: 78, spawnMax: 128 },
+        { id: 2, name: "ممر النيون", top: "#080314", bot: "#3b0764", line: "#f472b6", laser: "#22d3ee", speed: 6.9, spawnMin: 72, spawnMax: 120 },
+        { id: 3, name: "عاصفة الليزر", top: "#0b0210", bot: "#701a75", line: "#facc15", laser: "#ef4444", speed: 7.7, spawnMin: 66, spawnMax: 112 }
+      ];
+      const SKINS = [
+        { id: "laser", name: "شبح الليزر", cost: 0, body: "#06b6d4", scarf: "#e879f9", head: "#cffafe" },
+        { id: "plasma", name: "بلازما وردية", cost: 8, body: "#d946ef", scarf: "#22d3ee", head: "#fae8ff" },
+        { id: "volt", name: "فولت أصفر", cost: 16, body: "#eab308", scarf: "#38bdf8", head: "#fef9c3" },
+        { id: "crimson", name: "نواة حمراء", cost: 30, body: "#ef4444", scarf: "#facc15", head: "#fee2e2" }
+      ];
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const coinsEl = document.getElementById("coins");
+      const lvlHudEl = document.getElementById("lvlHud");
+      const stageHudEl = document.getElementById("stageHud");
+      const stateHudEl = document.getElementById("stateHud");
+      const overlay = document.getElementById("overlay");
+      const titleEl = document.getElementById("title");
+      const descEl = document.getElementById("desc");
+      const playBtn = document.getElementById("playBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      const menuBtn = document.getElementById("menuBtn");
+      const tabLevels = document.getElementById("tabLevels");
+      const tabSkins = document.getElementById("tabSkins");
+      const levelsGrid = document.getElementById("levelsGrid");
+      const skinsGrid = document.getElementById("skinsGrid");
+      const dbg = document.getElementById("dbg");
+
+      let best = 0, bankCoins = 0, unlockedLevel = 1, unlockedSkins = ["laser"];
+      let activeSkinId = "laser", selectedLevelId = 1, stage = 1, muted = false;
+      let state = "idle", score = 0, runCoins = 0, speed = 6.1, spawnCooldown = 78, tick = 0;
+      let bannerTimer = 0, bannerText = "", platforms = [], coins = [], particles = [], W = 800, H = 400;
+      const hero = { x: 90, y: 0, w: 34, h: 46, vy: 0, jumps: 0, grounded: true, runCycle: 0 };
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (typeof data.best === "number") best = data.best;
+          if (typeof data.bankCoins === "number") bankCoins = data.bankCoins;
+          if (typeof data.unlockedLevel === "number") unlockedLevel = Math.min(LEVELS.length, Math.max(1, data.unlockedLevel));
+          if (Array.isArray(data.unlockedSkins) && data.unlockedSkins.length) unlockedSkins = data.unlockedSkins;
+          if (typeof data.activeSkinId === "string" && unlockedSkins.includes(data.activeSkinId)) activeSkinId = data.activeSkinId;
+          if (typeof data.selectedLevelId === "number" && data.selectedLevelId <= unlockedLevel) selectedLevelId = data.selectedLevelId;
+          if (typeof data.stage === "number") stage = Math.min(STAGES_PER_LEVEL, Math.max(1, data.stage));
+          if (typeof data.muted === "boolean") muted = data.muted;
+        } catch (_) {}
+      }
+
+      function saveGame() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            best, bankCoins, unlockedLevel, unlockedSkins, activeSkinId, selectedLevelId, stage, muted
+          }));
+        } catch (_) {}
+      }
+
+      const logDbg = (msg) => { dbg.textContent = msg; };
+      const currentLevel = () => LEVELS.find((l) => l.id === selectedLevelId) || LEVELS[0];
+      const currentSkin = () => SKINS.find((s) => s.id === activeSkinId) || SKINS[0];
+      const groundY = () => Math.max(140, H - Math.min(78, H * 0.2));
+
+      function syncHud() {
+        scoreEl.textContent = String(score);
+        coinsEl.textContent = String(bankCoins);
+        lvlHudEl.textContent = String(selectedLevelId);
+        stageHudEl.textContent = String(stage);
+        stateHudEl.textContent = state === "playing" ? "جري" : (state === "paused" ? "إيقاف" : "قائمة");
+        muteBtn.textContent = muted ? "الصوت: مكتوم" : "الصوت: تشغيل";
+      }
+
+      let audioCtx = null;
+      function beep(freq, dur, type) {
+        if (muted) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!audioCtx) audioCtx = new AC();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = type || "sine"; o.frequency.value = freq; g.gain.value = 0.05;
+          o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+        } catch (_) {}
+      }
+
+      const showOverlay = () => {
+        overlay.classList.remove("hidden");
+        overlay.style.display = "flex";
+        overlay.style.pointerEvents = "auto";
+      };
+
+      const hideOverlay = () => {
+        overlay.classList.add("hidden");
+        overlay.style.setProperty("display", "none", "important");
+        overlay.style.pointerEvents = "none";
+      };
+
+      function switchTab(name) {
+        tabLevels.classList.toggle("active", name === "levels");
+        tabSkins.classList.toggle("active", name === "skins");
+        document.getElementById("panel-levels").classList.toggle("active", name === "levels");
+        document.getElementById("panel-skins").classList.toggle("active", name === "skins");
+      }
+
+      function renderShop() {
+        levelsGrid.innerHTML = "";
+        LEVELS.forEach((lv) => {
+          const unlocked = lv.id <= unlockedLevel;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "item-btn" + (selectedLevelId === lv.id ? " selected" : "") + (unlocked ? "" : " locked");
+          btn.innerHTML = "<div><div class='item-title'>لفل " + lv.id + ": " + lv.name + "</div><div class='item-meta'>" + (unlocked ? "مفتوح (23 مرحلة)" : "أنهِ 23 مرحلة في لفل " + (lv.id - 1)) + "</div></div><div class='swatch' style='background:linear-gradient(135deg," + lv.line + "," + lv.laser + ")'></div>";
+          btn.onclick = () => {
+            if (!unlocked) return logDbg("أنهِ 23 مرحلة أولاً");
+            selectedLevelId = lv.id; stage = 1; saveGame(); syncHud(); renderShop(); logDbg("تم اختيار لفل " + lv.id);
+          };
+          levelsGrid.appendChild(btn);
+        });
+
+        skinsGrid.innerHTML = "";
+        SKINS.forEach((sk) => {
+          const owned = unlockedSkins.includes(sk.id), active = activeSkinId === sk.id;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "item-btn" + (active ? " selected" : "") + (owned ? "" : " locked");
+          btn.innerHTML = "<div><div class='item-title'>" + sk.name + "</div><div class='item-meta'>" + (active ? "مفعّل" : owned ? "مملوك" : sk.cost + " عملة") + "</div></div><div class='swatch' style='background:linear-gradient(135deg," + sk.body + "," + sk.scarf + ")'></div>";
+          btn.onclick = () => {
+            if (owned) { activeSkinId = sk.id; logDbg("تم تفعيل " + sk.name); }
+            else if (bankCoins >= sk.cost) { bankCoins -= sk.cost; unlockedSkins.push(sk.id); activeSkinId = sk.id; beep(920, 0.12, "triangle"); logDbg("تم شراء " + sk.name); }
+            else return logDbg("تحتاج " + sk.cost + " عملة");
+            saveGame(); syncHud(); renderShop();
+          };
+          skinsGrid.appendChild(btn);
+        });
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth || 800; H = window.innerHeight || 400;
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      const lasers = Array.from({ length: 6 }, (_, i) => ({ y: 60 + i * 55, phase: i * 1.2 }));
+      const towers = Array.from({ length: 14 }, (_, i) => ({ x: i * 120, w: 72 + (i % 3) * 24, h: 90 + (i % 4) * 35 }));
+
+      function resetGame() {
+        const lv = currentLevel();
+        score = 0; runCoins = 0;
+        speed = lv.speed + (stage - 1) * 0.09;
+        spawnCooldown = lv.spawnMin;
+        platforms = []; coins = []; particles = [];
+        hero.x = Math.min(130, Math.max(66, W * 0.14)); hero.y = groundY() - hero.h;
+        hero.vy = 0; hero.jumps = 0; hero.grounded = true; syncHud();
+      }
+
+      function burst(x, y, color) {
+        for (let i = 0; i < 12; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 7, vy: -1 - Math.random() * 5, life: 22, color });
+      }
+
+      function startGame() {
+        resetGame(); state = "playing"; syncHud(); hideOverlay(); logDbg("بدأ الجري"); beep(720, 0.08, "sine");
+      }
+
+      function openMenu(mode) {
+        state = mode; saveGame(); renderShop(); syncHud();
+        titleEl.textContent = mode === "paused" ? "القائمة" : "اصطدمت بعائق الليزر!";
+        descEl.textContent = mode === "paused" ? "اختر لفل أو سكن، أو اضغط استئناف." : "المرحلة " + stage + "/23 — النقاط: " + score + " — عملات الجولة: " + runCoins + " — الأعلى: " + best;
+        playBtn.textContent = mode === "paused" ? "استئناف" : "العب تاني";
+        showOverlay();
+      }
+
+      function advanceStage() {
+        if (stage < STAGES_PER_LEVEL) {
+          stage++; bannerText = "المرحلة " + stage + " / 23"; bannerTimer = 85;
+          speed = Math.min(12.0, speed + 0.09); beep(860, 0.11, "triangle");
+        } else if (selectedLevelId < LEVELS.length) {
+          const nextLvl = selectedLevelId + 1; unlockedLevel = Math.max(unlockedLevel, nextLvl); selectedLevelId = nextLvl; stage = 1;
+          bannerText = "مبروك! انتقلت للّفل " + nextLvl; bannerTimer = 120; speed = currentLevel().speed; beep(1040, 0.18, "triangle");
+        } else { stage = STAGES_PER_LEVEL; bannerText = "ختمت كل اللفلات!"; bannerTimer = 120; }
+        saveGame(); syncHud();
+      }
+
+      function jump() {
+        if (state === "playing" && hero.jumps < 2) {
+          hero.vy = hero.jumps === 0 ? -17.0 : -15.4; hero.jumps++; hero.grounded = false;
+          beep(hero.jumps === 1 ? 580 : 840, 0.09, "triangle"); burst(hero.x + hero.w / 2, hero.y + hero.h, currentSkin().scarf);
+        }
+      }
+
+      const BUILDING_TYPES = [
+        { type: "tower", wMin: 115, wMax: 155, hMin: 125, hMax: 175, shade: "#1b0d38", gapBonus: 36 },
+        { type: "mid", wMin: 165, wMax: 230, hMin: 78, hMax: 118, shade: "#150a2e", gapBonus: 18 },
+        { type: "mega", wMin: 245, wMax: 340, hMin: 56, hMax: 88, shade: "#100724", gapBonus: 6 }
+      ];
+
+      function spawnBuildingOrSpike() {
+        const gy = groundY(), lv = currentLevel(), startX = W + 36;
+        if (Math.random() < 0.76) {
+          const pick = BUILDING_TYPES[Math.floor(Math.random() * BUILDING_TYPES.length)];
+          const w = pick.wMin + Math.random() * (pick.wMax - pick.wMin);
+          const h = Math.min(gy - 58, pick.hMin + Math.random() * (pick.hMax - pick.hMin));
+          platforms.push({
+            kind: "building",
+            type: pick.type,
+            shade: pick.shade,
+            x: startX,
+            y: gy - h,
+            w,
+            h,
+            hasSpike: pick.type !== "tower" && w > 185 && Math.random() > 0.55,
+            passed: false
+          });
+          coins.push({ x: startX + w * 0.5, y: gy - h - 44, r: 10, taken: false });
+          const gapFrames = Math.ceil((w * 0.22) / Math.max(4, speed)) + pick.gapBonus;
+          spawnCooldown = lv.spawnMin + gapFrames + Math.random() * (lv.spawnMax - lv.spawnMin);
+        } else {
+          platforms.push({ kind: "spike", x: startX, y: gy - 44, w: 38, h: 44, passed: false });
+          coins.push({ x: startX + 125, y: gy - 118, r: 10, taken: false });
+          spawnCooldown = lv.spawnMin + 14 + Math.random() * (lv.spawnMax - lv.spawnMin);
+        }
+      }
+
+      function drawHero(surfaceY) {
+        const sk = currentSkin(), swing = Math.sin(hero.runCycle) * 10;
+        if (hero.grounded) { ctx.fillStyle = "rgba(34,211,238,0.28)"; ctx.beginPath(); ctx.ellipse(hero.x + hero.w / 2, surfaceY + 3, 18, 4.5, 0, 0, Math.PI * 2); ctx.fill(); }
+        ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath();
+        ctx.moveTo(hero.x + 13, hero.y + hero.h - 14); ctx.lineTo(hero.x + 13 + swing, hero.y + hero.h);
+        ctx.moveTo(hero.x + 23, hero.y + hero.h - 14); ctx.lineTo(hero.x + 23 - swing, hero.y + hero.h); ctx.stroke();
+        ctx.fillStyle = sk.body; ctx.fillRect(hero.x + 5, hero.y + 15, hero.w - 10, 20);
+        ctx.strokeStyle = sk.scarf; ctx.lineWidth = 5; ctx.beginPath();
+        ctx.moveTo(hero.x + 9, hero.y + 17); ctx.lineTo(hero.x - 16 - Math.abs(swing) * 0.4, hero.y + 21); ctx.stroke();
+        ctx.fillStyle = sk.head; ctx.beginPath(); ctx.arc(hero.x + hero.w / 2, hero.y + 9, 9.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function loop() {
+        tick++;
+        const gy = groundY(), lv = currentLevel();
+        const sky = ctx.createLinearGradient(0, 0, 0, gy);
+        sky.addColorStop(0, lv.top); sky.addColorStop(1, lv.bot);
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+        ctx.save(); ctx.strokeStyle = lv.laser; ctx.globalAlpha = 0.22; ctx.lineWidth = 2;
+        lasers.forEach((l) => {
+          const y = ((l.y + Math.sin(tick * 0.02 + l.phase) * 18) % (gy * 0.8) + gy * 0.8) % (gy * 0.8);
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        });
+        ctx.restore();
+
+        towers.forEach((t) => {
+          t.x -= state === "playing" ? speed * 0.28 : 0.35;
+          if (t.x + t.w < 0) t.x = W + Math.random() * 80;
+          ctx.fillStyle = "#0b071a"; ctx.fillRect(t.x, gy - t.h, t.w, t.h);
+        });
+
+        ctx.fillStyle = "#090516"; ctx.fillRect(0, gy, W, H - gy);
+        ctx.fillStyle = lv.line; ctx.fillRect(0, gy, W, 4);
+
+        let shadowY = gy;
+        if (state === "playing") {
+          const prevBottom = hero.y + hero.h;
+          hero.vy += 0.76; hero.y += hero.vy; hero.grounded = false;
+          if (hero.y >= gy - hero.h) { hero.y = gy - hero.h; hero.vy = 0; hero.jumps = 0; hero.grounded = true; hero.runCycle += 0.34; }
+          if (--spawnCooldown <= 0) spawnBuildingOrSpike();
+
+          for (let i = platforms.length - 1; i >= 0; i--) {
+            const p = platforms[i]; p.x -= speed;
+            const overlapX = hero.x + hero.w - 6 > p.x && hero.x + 6 < p.x + p.w;
+            if (p.kind === "building") {
+              if (overlapX && p.y < shadowY) shadowY = p.y;
+              if (overlapX && hero.vy >= 0 && prevBottom <= p.y + 18 && hero.y + hero.h >= p.y) {
+                hero.y = p.y - hero.h; hero.vy = 0; hero.jumps = 0; hero.grounded = true; hero.runCycle += 0.34;
+              }
+              if (p.hasSpike) {
+                const sx = p.x + p.w * 0.52, sy = p.y - 20;
+                if (hero.x + hero.w - 8 > sx && hero.x + 8 < sx + 22 && hero.y + hero.h - 6 > sy) {
+                  best = Math.max(best, score); beep(190, 0.22, "sawtooth"); burst(hero.x + hero.w / 2, hero.y + hero.h / 2, lv.laser); openMenu("gameover"); break;
+                }
+              }
+            } else if (hero.x + hero.w - 8 > p.x + 4 && hero.x + 8 < p.x + p.w - 4 && hero.y + hero.h - 6 > p.y + 8) {
+              best = Math.max(best, score); beep(190, 0.22, "sawtooth"); burst(hero.x + hero.w / 2, hero.y + hero.h / 2, lv.laser); openMenu("gameover"); break;
+            }
+            if (!p.passed && p.x + p.w < hero.x) { p.passed = true; score += 10; best = Math.max(best, score); syncHud(); if (score % 120 === 0) advanceStage(); }
+            if (p.x + p.w < -120) platforms.splice(i, 1);
+          }
+
+          for (let j = coins.length - 1; j >= 0; j--) {
+            const c = coins[j]; c.x -= speed;
+            const dx = (hero.x + hero.w / 2) - c.x, dy = (hero.y + hero.h / 2) - c.y;
+            if (!c.taken && dx * dx + dy * dy < (c.r + 22) * (c.r + 22)) {
+              c.taken = true; runCoins++; bankCoins++; score += 5; best = Math.max(best, score); beep(980, 0.07, "sine"); burst(c.x, c.y, "#facc15"); syncHud();
+            }
+            if (c.x < -30 || c.taken) coins.splice(j, 1);
+          }
+        }
+
+        platforms.forEach((p) => {
+          if (p.kind === "building") {
+            ctx.fillStyle = p.shade || "#160a2e";
+            ctx.fillRect(p.x, p.y, p.w, p.h);
+
+            // نوافذ نيون خفيفة لإبراز ارتفاع وعرض كل مبنى
+            ctx.fillStyle = "rgba(226, 232, 240, 0.14)";
+            const cols = Math.max(2, Math.floor((p.w - 24) / 34));
+            const rows = Math.max(1, Math.floor((p.h - 22) / 30));
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                if ((r + c) % 3 === 0) continue;
+                ctx.fillRect(p.x + 14 + c * 34, p.y + 14 + r * 30, 14, 10);
+              }
+            }
+
+            ctx.fillStyle = lv.line;
+            ctx.fillRect(p.x, p.y, p.w, 5);
+            if (p.type === "tower") {
+              ctx.fillRect(p.x + p.w * 0.5 - 2, p.y - 16, 4, 16);
+            }
+            if (p.hasSpike) {
+              const sx = p.x + p.w * 0.52; ctx.fillStyle = lv.laser; ctx.beginPath();
+              ctx.moveTo(sx, p.y); ctx.lineTo(sx + 11, p.y - 22); ctx.lineTo(sx + 22, p.y); ctx.closePath(); ctx.fill();
+            }
+          } else {
+            ctx.fillStyle = lv.laser; ctx.beginPath();
+            ctx.moveTo(p.x, gy); ctx.lineTo(p.x + p.w * 0.5, p.y); ctx.lineTo(p.x + p.w, gy); ctx.closePath(); ctx.fill();
+          }
+        });
+
+        coins.forEach((c) => { ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill(); });
+        drawHero(shadowY);
+
+        for (let k = particles.length - 1; k >= 0; k--) {
+          const pt = particles[k]; pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.25; pt.life--;
+          ctx.globalAlpha = Math.max(0, pt.life / 22); ctx.fillStyle = pt.color; ctx.fillRect(pt.x, pt.y, 5, 5);
+          if (pt.life <= 0) particles.splice(k, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        if (bannerTimer > 0) {
+          bannerTimer--; ctx.save(); ctx.fillStyle = "rgba(16, 6, 34, 0.85)"; ctx.fillRect(W * 0.5 - 150, 56, 300, 42);
+          ctx.strokeStyle = lv.line; ctx.lineWidth = 2; ctx.strokeRect(W * 0.5 - 150, 56, 300, 42);
+          ctx.fillStyle = "#fff"; ctx.font = "800 17px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(bannerText, W * 0.5, 77); ctx.restore();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      function bindTap(el, fn) {
+        let lastTs = 0;
+        const handler = (e) => {
+          const now = Date.now();
+          if (now - lastTs < 220) return;
+          lastTs = now;
+          if (e && e.cancelable) e.preventDefault();
+          fn();
+        };
+        el.addEventListener("click", handler, false);
+        el.addEventListener("touchend", handler, { passive: false });
+      }
+
+      bindTap(playBtn, () => {
+        try { startGame(); } catch (err) { state = "playing"; hideOverlay(); syncHud(); logDbg("تشغيل مباشر: " + err.message); }
+      });
+      bindTap(menuBtn, () => openMenu(state === "playing" ? "paused" : "idle"));
+      bindTap(muteBtn, () => { muted = !muted; saveGame(); syncHud(); logDbg(muted ? "تم كتم الصوت" : "تم تشغيل الصوت"); });
+      bindTap(tabLevels, () => switchTab("levels"));
+      bindTap(tabSkins, () => switchTab("skins"));
+
+      canvas.addEventListener("pointerdown", (e) => { if (state === "playing") { e.preventDefault(); jump(); } }, { passive: false });
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (state === "playing") jump(); else startGame(); }
+        if (e.code === "Escape" && state === "playing") openMenu("paused");
+      });
+      window.addEventListener("resize", () => { resize(); if (state !== "playing") hero.y = groundY() - hero.h; });
+      window.addEventListener("error", (e) => logDbg("خطأ: " + (e.message || "غير معروف")));
+
+      loadSave(); resize(); resetGame(); renderShop(); syncHud(); requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
